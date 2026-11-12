@@ -44,28 +44,28 @@ const isActive = (href: string) =>
 <nav
 	id="bottom-nav"
 	aria-label="Navegación principal (móvil)"
-	class="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-b from-[#3D2340] to-[#142E5D] md:hidden"
+	class="glass-nav fixed left-1/2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-20 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 rounded-2xl lg:hidden"
 >
-	<ul
-		class="mx-auto flex max-w-5xl items-stretch pt-1 px-3 pb-4"
-	>
+	<span id="bottom-nav-pill" class="bottom-nav-pill" aria-hidden="true"></span>
+	<ul class="relative flex h-[3.75rem] items-stretch px-1">
 		{
 			links.map((l) => (
-				<li class="flex-1">
+				<li class="flex flex-1">
 					<a
 						href={l.href}
 						aria-current={isActive(l.href) ? 'page' : undefined}
 						class={
-							'flex flex-col items-center gap-0 py-1 text-[10px] text-white transition-colors ' +
+							'flex w-full flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] leading-none transition-colors ' +
 							(isActive(l.href)
-								? 'font-bold'
-								: 'font-medium opacity-80 hover:opacity-100')
+								? 'font-bold text-white'
+								: 'font-medium text-white/80 hover:text-white')
 						}
 					>
 						<svg
 							xmlns="http://www.w3.org/2000/svg"
 							width="20"
 							height="20"
+							class="h-5 w-5"
 							viewBox="0 0 256 256"
 							aria-hidden="true"
 							fill="currentColor"
@@ -78,3 +78,188 @@ const isActive = (href: string) =>
 		}
 	</ul>
 </nav>
+
+<style>
+	/*
+	 * Floating "glass" capsule. The blur is static and only ever covers this
+	 * small strip, so it stays cheap on the compositor. The tint is opaque
+	 * enough to keep white labels readable even if the blur is dropped.
+	 */
+	.glass-nav {
+		background-color: rgb(20 46 93 / 0.52);
+		-webkit-backdrop-filter: blur(6px) saturate(130%);
+		backdrop-filter: blur(6px) saturate(130%);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.18),
+			inset 0 0 0 1px rgb(255 255 255 / 0.08),
+			0 8px 24px rgb(0 0 0 / 0.18);
+	}
+
+	/* Keeps the 10px labels readable when the tint is lightened over pale pages. */
+	#bottom-nav a {
+		text-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+	}
+
+	/* iOS-style continuous corners where the browser supports them (Chrome 139+,
+	   Safari 27.3+); everyone else keeps the plain border-radius. */
+	@supports (corner-shape: squircle) {
+		.glass-nav,
+		.bottom-nav-pill {
+			corner-shape: squircle;
+		}
+	}
+
+	@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+		.glass-nav {
+			background-color: #1c2f56;
+		}
+	}
+
+	@media (prefers-reduced-transparency: reduce) {
+		.glass-nav {
+			background-color: #1c2f56;
+		}
+	}
+
+	.bottom-nav-pill {
+		position: absolute;
+		top: 4px;
+		bottom: 4px;
+		left: 0;
+		width: 0;
+		border-radius: 12px;
+		background-image: linear-gradient(
+			to bottom right,
+			#641b24 0%,
+			#3d2340 50%,
+			#142e5d 100%
+		);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.18),
+			0 1px 3px rgb(0 0 0 / 0.25);
+		/* Hidden until JS has measured the active tab (avoids a 0-width flash). */
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	#bottom-nav.is-ready .bottom-nav-pill {
+		opacity: 1;
+	}
+
+	/*
+	 * Centre-out bloom on arrival. Because this is an MPA the pill can never
+	 * travel between tabs, so it opens from the middle of the selected tab
+	 * instead. The negative end inset keeps the pill's drop shadow unclipped.
+	 * Two animations run together: the clip-path grow (decelerating) and an
+	 * opacity fade, which uses ease-in as requested.
+	 */
+	#bottom-nav .bottom-nav-pill.pill-grow {
+		animation:
+			bottom-nav-grow 380ms cubic-bezier(0.22, 1, 0.36, 1) both,
+			bottom-nav-fade 320ms ease-in both;
+	}
+
+	@keyframes bottom-nav-grow {
+		from {
+			clip-path: inset(0 50% 0 50%);
+		}
+		to {
+			clip-path: inset(-12px);
+		}
+	}
+
+	@keyframes bottom-nav-fade {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		#bottom-nav .bottom-nav-pill.pill-grow {
+			animation: none;
+		}
+	}
+</style>
+
+<script>
+	const nav = document.getElementById('bottom-nav');
+	const pill = document.getElementById('bottom-nav-pill');
+
+	if (nav && pill) {
+		// Gradient visible on each side of the active label, the bar's inner
+		// padding (matches the ul's px-1) and the minimum gap to a neighbour.
+		const PAD = 8;
+		const EDGE = 4;
+		const NEIGHBOUR = 4;
+
+		// The bloom only plays when we arrived by tapping a tab, never on a
+		// plain load / reload / pull-to-refresh.
+		const SESSION_KEY = 'lle-nav-tap';
+		let fromTap = false;
+		try {
+			fromTap = sessionStorage.getItem(SESSION_KEY) === '1';
+			sessionStorage.removeItem(SESSION_KEY);
+		} catch {
+			fromTap = false;
+		}
+
+		const place = () => {
+			const active = nav.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
+			const label = active?.querySelector('span');
+			const item = active?.closest('li');
+			if (!active || !label || !item) return;
+
+			const navRect = nav.getBoundingClientRect();
+			const itemRect = active.getBoundingClientRect();
+			const textRect = label.getBoundingClientRect();
+
+			const siblings = [...(item.parentElement?.children ?? [])];
+			const index = siblings.indexOf(item);
+			const prev = siblings[index - 1]?.querySelector('span')?.getBoundingClientRect();
+			const next = siblings[index + 1]?.querySelector('span')?.getBoundingClientRect();
+
+			// Furthest the pill may reach without touching a neighbour or the bar edge.
+			const minLeft = Math.max(navRect.left + EDGE, prev ? prev.right + NEIGHBOUR : -Infinity);
+			const maxRight = Math.min(navRect.right - EDGE, next ? next.left - NEIGHBOUR : Infinity);
+
+			// Short labels keep the slot width; long ones ("Clasificación") grow
+			// symmetrically by PAD, or by whatever room is left, never under 2px.
+			const slotPad = Math.max(0, (itemRect.width - textRect.width) / 2);
+			const pad = Math.max(
+				slotPad,
+				Math.min(PAD, textRect.left - minLeft, maxRight - textRect.right),
+				2
+			);
+
+			pill.style.width = `${textRect.width + pad * 2}px`;
+			pill.style.transform = `translateX(${textRect.left - pad - navRect.left}px)`;
+			nav.classList.add('is-ready');
+			if (fromTap) pill.classList.add('pill-grow');
+		};
+
+		// Flag the next page load as coming from a real tab tap. Adding a class
+		// is idempotent, so re-placing on resize never replays the animation.
+		nav.addEventListener('click', (event) => {
+			if (event instanceof MouseEvent && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
+				return;
+			}
+			if (!(event.target instanceof Element)) return;
+			const link = event.target.closest<HTMLAnchorElement>('a[href]');
+			if (!link || link.getAttribute('aria-current') === 'page') return;
+			try {
+				sessionStorage.setItem(SESSION_KEY, '1');
+			} catch {
+				/* storage unavailable: just skip the bloom */
+			}
+		});
+
+		place();
+		window.addEventListener('resize', place);
+		window.addEventListener('orientationchange', place);
+		window.addEventListener('pageshow', place);
+		if (document.fonts?.ready) void document.fonts.ready.then(place);
+	}
+</script>
