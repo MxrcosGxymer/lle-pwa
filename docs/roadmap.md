@@ -49,11 +49,14 @@ progresses.
     `src/lib/estadisticas.ts` handles tabs, filter, sort and the visible-row window.
 - **Excluded:** "fouls recibidos" — not tracked in the existing data (confirmed).
 
-### 3. Mini-calendar at top of "Calendario" `planned` — React island
+### 3. Mini-calendar at top of "Calendario" `dropped` — superseded by #27
 
 - Interactive month-view strip at the top of the Calendario page (current date shown).
 - Clicking a different day/month auto-scrolls to the corresponding jornada.
 - If the selected day has no match, show the next upcoming fixture.
+- **Superseded (2026-11-12)** by the sticky bar + jornada picker (#27). The
+  auto-scroll-on-load half is now shipped; the calendar view survives as #27's
+  pending list ⇄ calendar switch.
 
 ### 4. Copa — dedicated page `deferred` — needs explicit green-light
 
@@ -470,10 +473,80 @@ Reworked the shared table behaviour (`src/lib/table-interactions.ts`,
 - Imported globally from `src/layouts/Layout.astro`, so Inicio (which uses
   `ThTooltip` without `table-interactions`) behaves the same.
 
+### 27. Calendario — sticky bar + jornada picker `done` — 2026-11-12
+
+Replaced the plain page title with a sticky bar that doubles as a jornada picker.
+Files: `src/components/JornadaPicker.astro` (new), `src/lib/calendario.ts` (new),
+`src/pages/calendario.astro`.
+
+- **Single sticky header.** The bar sits under the sticky `Nav`
+  (`top-[var(--cal-nav-h)]`), shares the page background (`bg-gray-100`) so it
+  reads as part of the page rather than a floating chunk, and has no inner
+  scroll. Its bottom edge carries the horizontal separator (`.cal-bar::before`),
+  a 1px gray-200 rule inset 8px from the viewport edges — a pseudo-element
+  rather than `border-b` because a border cannot be inset. A 32px eased
+  gradient band hangs below the bar (`.cal-bar::after`) so content dissolves as
+  it scrolls under the bar. Per-section `Jornada N` headings were dropped: the bar
+  already shows the name and date, so two sticky headers repeated the same
+  information. It is `z-[15]` on purpose: card internals carry their own `z-10`
+  (the venue link and the result tooltip), so a `z-10` bar tied with them and
+  the later DOM node won — the venue label painted over the bar. `z-[15]` sits
+  above the grid and below the `Nav` (`z-20`) and the portalled dropdown
+  (`z-50`).
+- **Measured chrome.** `calendario.ts` writes the real `Nav` and bar heights to
+  `--cal-nav-h` / `--cal-bar-h` on `:root` (re-measured on resize,
+  orientationchange and after `document.fonts.ready`), plus the 32px fade
+  height to `--cal-fade-h`. The band's CSS height, `scroll-margin-top` and the
+  scroll-spy line all read that value, so they cannot drift apart. Jumps land
+  below the fade band, and the first card at page top is pushed clear of it
+  (`mt-8`).
+- **Picker.** The trigger sits at the right end of the bar and is styled as a
+  heading — no pill chrome, `text-base sm:text-lg font-semibold text-gray-900`,
+  with a chevron and the brand-red open state marking it as interactive. It
+  opens a portalled `role="listbox"` (same pattern as the Estadísticas team
+  filter): appended to `<body>` so the bar can never clip it, positioned/clamped
+  against the viewport, keyboard-navigable (arrows/Home/End/Enter/Escape/Tab),
+  closes on outside pointerdown, scroll or Tab.
+- **Label format.** Full `Jornada 4 · sáb, 14 nov`; aplazada sections read
+  `Aplazada · sáb, 19 dic` ("Jornada aplazada" is too long for a 390px bar).
+  Uses `formatDate()` output as-is, comma included. Multi-day jornadas show
+  their first date only; the dropdown rows stay compact (`J4` + date). Aplazada
+  sections are interleaved chronologically with the jornadas by first date.
+- **Jump, not filter.** Selecting an item scrolls to the section (smooth, or
+  instant with `prefers-reduced-motion`), writes `#<section-id>` via
+  `history.replaceState` (never `pushState`) and syncs the label. Section ids are
+  `jornada-N` and `aplazada-YYYY-MM-DD`, so deep links work.
+- **Auto-jump on load.** Computed client-side (an edge cache or offline shell
+  could serve a stale "today"), with the server rendering the initial label to
+  avoid flicker. Rule is date-based, not "first unplayed": land on the first
+  section whose **last** date is today or later; once the season is over, the
+  last section; before it starts, J1. Instant, not smooth, and skipped for
+  back/forward or reload so the browser restores its own position. A
+  `?today=YYYY-MM-DD` override exists in dev builds only to test the rule.
+- **Scroll-spy.** A rAF-throttled scroll listener sets the active option/label to
+  the last section whose top has passed the chrome line, so scrolling by hand
+  keeps the bar honest.
+- **Picker states.** Played jornadas (last date before today) are dimmed; the
+  next one keeps the brand red plus a dot; the selected one gets a tinted row.
+- **Sections.** No per-jornada heading: sections are just the grids, separated
+  by `space-y-12` (48px) so the jornada groups read as distinct blocks. Ids
+  (`jornada-N`, `aplazada-YYYY-MM-DD`) and `data-last-date`
+  still drive jumps, deep links and the spy. Earlier iterations pinned section
+  headers with a 32px fade band, but they duplicated the bar's label and made
+  the page read as two competing headers.
+- **Empty state** unchanged: the bar only renders when there are sections, with
+  the old dashed placeholder as fallback.
+
+Pending: the **list ⇄ calendar-view switch** (deferred out of #3). Preferred
+shape is a week strip plus that day's matches, not a month grid; no placeholder
+is left in the bar.
+
 ---
 
 ## Dropped (not doing)
 
+- **#3 Mini-calendar at top of Calendario** — superseded by #27 (sticky bar +
+  jornada picker); its calendar-view half lives on as #27's pending switch.
 - **#2 Jornada de descanso** — only realizable through the removed Excel→SQL importer
   (`status='rest'` rows).
 - **#5 Google Sheet manual entry** — existed only to feed #14.
