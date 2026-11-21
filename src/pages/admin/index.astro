@@ -22,6 +22,7 @@ const errorMessages: Record<string, string> = {
 	locked: 'Demasiados intentos fallidos. Prueba de nuevo en unos minutos.',
 };
 const errorText = error ? (errorMessages[error] ?? 'No se pudo iniciar sesión.') : null;
+const buildLabel = import.meta.env.PROD ? `build ${__BUILD_SHA__}` : null;
 ---
 
 <html lang="es">
@@ -109,6 +110,13 @@ const errorText = error ? (errorMessages[error] ?? 'No se pudo iniciar sesión.'
 				<span class="sm:hidden">Volver a App</span>
 				<span class="hidden sm:inline">Volver a Inicio</span>
 			</a>
+			{
+				buildLabel && (
+					<p class="mt-6 text-center font-mono text-[10px] tracking-wide text-white/40">
+						{buildLabel}
+					</p>
+				)
+			}
 		</main>
 	</body>
 </html>
