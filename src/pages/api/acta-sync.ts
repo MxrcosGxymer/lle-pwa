@@ -94,17 +94,30 @@ function readRequestSecret(request: Request): string {
 async function resolveMatchId(body: ActaSyncPayload): Promise<
 	{ matchId: number; resolvedBy: 'matchId' | 'week+teams' } | { error: string; status: number }
 > {
-	const explicitId = Number(body.matchId);
-	if (Number.isInteger(explicitId) && explicitId > 0) {
-		return { matchId: explicitId, resolvedBy: 'matchId' };
-	}
-
 	const normHome = normalizeName(body.homeTeam || '');
 	const normAway = normalizeName(body.awayTeam || '');
+	const explicitId = Number(body.matchId);
+	if (Number.isInteger(explicitId) && explicitId > 0) {
+		const existing = await getAdminMatch(explicitId);
+		if (existing) {
+			const teamsMatch =
+				!normHome ||
+				!normAway ||
+				((normalizeName(existing.home_team) === normHome ||
+					normalizeName(existing.home_short) === normHome) &&
+					(normalizeName(existing.away_team) === normAway ||
+						normalizeName(existing.away_short) === normAway));
+			if (teamsMatch) {
+				return { matchId: explicitId, resolvedBy: 'matchId' };
+			}
+		}
+		// If explicitId doesn't exist in this DB or belongs to different teams, fall back to week+teams.
+	}
+
 	const week = Number(body.week);
 	if (!normHome || !normAway || !Number.isInteger(week) || week <= 0) {
 		return {
-			error: 'Falta matchId o week/homeTeam/awayTeam para resolver el partido',
+			error: 'Falta matchId válido o week/homeTeam/awayTeam para resolver el partido',
 			status: 400,
 		};
 	}
