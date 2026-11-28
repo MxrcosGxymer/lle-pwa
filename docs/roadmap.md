@@ -541,6 +541,12 @@ Pending: the **list ⇄ calendar-view switch** (deferred out of #3). Preferred
 shape is a week strip plus that day's matches, not a month grid; no placeholder
 is left in the bar.
 
+### 28. Acta Digital live sync - hardening & integration `planned` — high priority
+
+- **IMPORTANT TODO / security:** `ACTA_SYNC_SECRET` currently falls back to the legacy default `lle-acta-sync-2026` for compatibility with the external Acta producer app. That value is publicly exposed; rotate to a new random Worker secret (`wrangler secret put ACTA_SYNC_SECRET`) and share the new value privately with the producer app. After rotation, remove the fallback and fail closed when the secret is missing.
+- **Current integration:** `POST /api/acta-sync` (`live|final|reset`) + `GET /api/live/[id]`; DB `live_matches` + `matches.pbp_json`; match/home live UI polling. Producer currently external: https://ligalocalacta.onrender.com/.
+- **TODO - absorb/integrate Acta app:** Absorb/integrate the separate Acta app into this same codebase so live acta capture, sync, and league data live in one place. Goal: better integration and a single source of truth, avoiding cross-app secret/payload contract drift. Scope/design TBD.
+
 ---
 
 ## Dropped (not doing)
