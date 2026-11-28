@@ -10,3 +10,8 @@ declare namespace App {
 		};
 	}
 }
+
+interface Env {
+	ACTA_SYNC_SECRET?: string;
+	ADMIN_USERS?: string;
+}

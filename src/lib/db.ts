@@ -115,6 +115,11 @@ export interface MatchRow {
 	venue_name: string | null;
 	venue_short: string | null;
 	venue_maps: string | null;
+	live_home_score?: number | null;
+	live_away_score?: number | null;
+	live_period?: number | null;
+	live_clock_ms?: number | null;
+	live_updated_at?: string | null;
 }
 
 async function matchesQuery(where = '', orderBy = '', bind: unknown[] = []): Promise<MatchRow[]> {
@@ -125,17 +130,63 @@ async function matchesQuery(where = '', orderBy = '', bind: unknown[] = []): Pro
 			        m.home_team_id AS home_id, m.away_team_id AS away_id, m.forfeit_team_id,
 			        ht.name AS home_team, ht.short_name AS home_short,
 			        at.name AS away_team, at.short_name AS away_short,
-			        v.name AS venue_name, v.short_name AS venue_short, v.maps_url AS venue_maps
+			        v.name AS venue_name, v.short_name AS venue_short, v.maps_url AS venue_maps,
+			        lm.home_score AS live_home_score, lm.away_score AS live_away_score,
+			        lm.period AS live_period, lm.clock_ms AS live_clock_ms,
+			        lm.updated_at AS live_updated_at
 			 FROM matches m
 			 JOIN teams ht ON ht.id = m.home_team_id
 			 JOIN teams at ON at.id = m.away_team_id
 			 LEFT JOIN venues v ON v.id = m.venue_id
+			 LEFT JOIN live_matches lm ON lm.match_id = m.id
 			 ${where}
 			 ${orderBy}`,
 		)
 		.bind(...bind)
 		.all();
 	return res.results as unknown as MatchRow[];
+}
+
+export interface LiveMatchRow {
+	match_id: number;
+	home_score: number;
+	away_score: number;
+	period: number;
+	clock_ms: number;
+	shot_sec: number | null;
+	home_q1: number | null;
+	home_q2: number | null;
+	home_q3: number | null;
+	home_q4: number | null;
+	away_q1: number | null;
+	away_q2: number | null;
+	away_q3: number | null;
+	away_q4: number | null;
+	home_ot1: number | null;
+	home_ot2: number | null;
+	home_ot3: number | null;
+	away_ot1: number | null;
+	away_ot2: number | null;
+	away_ot3: number | null;
+	pbp_json: string | null;
+	stats_json: string | null;
+	acta_game_id: string | null;
+	updated_at: string;
+}
+
+export async function getLiveMatch(matchId: number): Promise<LiveMatchRow | null> {
+	const row = (await env.lle_pwa
+		.prepare('SELECT * FROM live_matches WHERE match_id = ? LIMIT 1')
+		.bind(matchId)
+		.first()) as LiveMatchRow | null;
+	return row;
+}
+
+export function getLiveMatches(): Promise<MatchRow[]> {
+	return matchesQuery(
+		"WHERE lm.match_id IS NOT NULL AND m.status = 'scheduled'",
+		'ORDER BY lm.updated_at DESC',
+	);
 }
 
 export function getWeekMatches(week: number): Promise<MatchRow[]> {
@@ -336,6 +387,7 @@ export interface MatchDetail {
 	away_ot3: number | null;
 	observations: string | null;
 	acta_photo_key: string | null;
+	pbp_json: string | null;
 	original_date: string | null;
 	venue_name: string | null;
 	venue_short: string | null;
@@ -355,7 +407,7 @@ export async function getMatch(id: number): Promise<MatchDetail | null> {
 			        m.away_q1, m.away_q2, m.away_q3, m.away_q4,
 			        m.home_ot1, m.home_ot2, m.home_ot3,
 			        m.away_ot1, m.away_ot2, m.away_ot3,
-			        m.observations, m.acta_photo_key, m.original_date,
+			        m.observations, m.acta_photo_key, m.pbp_json, m.original_date,
 			        v.name AS venue_name, v.short_name AS venue_short, v.maps_url AS venue_maps
 			 FROM matches m
 			 JOIN teams ht ON ht.id = m.home_team_id
@@ -827,5 +879,14 @@ export function clearResultStatements(matchId: number): D1PreparedStatement[] {
 			)
 			.bind(matchId),
 		env.lle_pwa.prepare('DELETE FROM match_stats WHERE match_id = ?').bind(matchId),
+	];
+}
+
+/** Statements to clear live/final result artifacts for sync reset/finalize flows. */
+export function clearLiveAndResultStatements(matchId: number): D1PreparedStatement[] {
+	return [
+		...clearResultStatements(matchId),
+		env.lle_pwa.prepare('DELETE FROM live_matches WHERE match_id = ?').bind(matchId),
+		env.lle_pwa.prepare('UPDATE matches SET pbp_json = NULL WHERE id = ?').bind(matchId),
 	];
 }
