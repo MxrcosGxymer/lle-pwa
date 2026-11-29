@@ -29,6 +29,8 @@ const DEFAULT_OFFICIALS = [
 interface SavedActaTeam {
 	id: string;
 	name: string;
+	short_name?: string;
+	logo_url?: string | null;
 	color?: string;
 	coach?: string;
 	players?: string;
@@ -70,7 +72,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
 		env.lle_pwa.prepare('SELECT data FROM acta_league WHERE id = 1').first() as Promise<{
 			data: string;
 		} | null>,
-		env.lle_pwa.prepare('SELECT id, name, short_name FROM teams ORDER BY id ASC').all(),
+		env.lle_pwa.prepare('SELECT id, name, short_name, logo_url FROM teams ORDER BY id ASC').all(),
 		env.lle_pwa
 			.prepare(
 				`SELECT id, team_id, name, number
@@ -101,7 +103,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
 		}
 	}
 
-	const dbTeams = teamsRes.results as { id: number; name: string; short_name: string }[];
+	const dbTeams = teamsRes.results as { id: number; name: string; short_name: string; logo_url: string | null }[];
 	const dbPlayers = playersRes.results as {
 		id: number;
 		team_id: number;
@@ -142,6 +144,8 @@ export const GET: APIRoute = async ({ request, cookies }) => {
 		return {
 			id: canonicalId,
 			name: t.name,
+			short_name: t.short_name,
+			logo_url: t.logo_url || prev?.logo_url || null,
 			color: prev?.color || DEFAULT_TEAM_COLORS[idx % DEFAULT_TEAM_COLORS.length],
 			coach: prev?.coach || '',
 			players: rosterLines.length > 0 ? rosterLines.join('\n') : prev?.players || '',
